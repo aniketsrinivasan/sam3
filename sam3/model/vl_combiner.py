@@ -146,13 +146,13 @@ class SAM3VLBackbone(nn.Module):
             # They'll be used later for output alignment
             text_to_encode += additional_text
 
-        sdpa_context = sdpa_kernel(
-            [
-                SDPBackend.MATH,
-                SDPBackend.EFFICIENT_ATTENTION,
-                SDPBackend.FLASH_ATTENTION,
-            ]
-        )
+        sdpa_backends = [SDPBackend.MATH, SDPBackend.FLASH_ATTENTION]
+        if isinstance(device, torch.device) and device.type == "cuda":
+            major, minor = torch.cuda.get_device_capability(device)
+            if (major, minor) >= (9, 0):
+                sdpa_backends.insert(1, SDPBackend.EFFICIENT_ATTENTION)
+
+        sdpa_context = sdpa_kernel(sdpa_backends)
 
         with sdpa_context:
             text_attention_mask, text_memory, text_embeds = self.language_backbone(

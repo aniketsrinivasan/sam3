@@ -3,6 +3,7 @@
 # pyre-unsafe
 
 import math
+from contextlib import nullcontext
 from functools import partial
 from typing import Tuple, Type
 
@@ -253,10 +254,19 @@ class Attention(nn.Module):
                 q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2)
             ).transpose(1, 2)
         else:
-            torch.backends.cuda.enable_flash_sdp(True)
-            torch.backends.cuda.enable_math_sdp(True)
-            torch.backends.cuda.enable_mem_efficient_sdp(True)
-            out = F.scaled_dot_product_attention(q, k, v, dropout_p=dropout_p)
+            if q.is_cuda:
+                major, minor = torch.cuda.get_device_capability(q.device)
+                enable_mem_efficient = (major, minor) >= (9, 0)
+                sdp_ctx = torch.backends.cuda.sdp_kernel(
+                    enable_flash=True,
+                    enable_math=True,
+                    enable_mem_efficient=enable_mem_efficient,
+                )
+            else:
+                sdp_ctx = nullcontext()
+
+            with sdp_ctx:
+                out = F.scaled_dot_product_attention(q, k, v, dropout_p=dropout_p)
 
         out = self._recombine_heads(out)
         out = self.out_proj(out)
@@ -348,10 +358,19 @@ class RoPEAttention(Attention):
                 q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2)
             ).transpose(1, 2)
         else:
-            torch.backends.cuda.enable_flash_sdp(True)
-            torch.backends.cuda.enable_math_sdp(True)
-            torch.backends.cuda.enable_mem_efficient_sdp(True)
-            out = F.scaled_dot_product_attention(q, k, v, dropout_p=dropout_p)
+            if q.is_cuda:
+                major, minor = torch.cuda.get_device_capability(q.device)
+                enable_mem_efficient = (major, minor) >= (9, 0)
+                sdp_ctx = torch.backends.cuda.sdp_kernel(
+                    enable_flash=True,
+                    enable_math=True,
+                    enable_mem_efficient=enable_mem_efficient,
+                )
+            else:
+                sdp_ctx = nullcontext()
+
+            with sdp_ctx:
+                out = F.scaled_dot_product_attention(q, k, v, dropout_p=dropout_p)
 
         out = self._recombine_heads(out)
         out = self.out_proj(out)
